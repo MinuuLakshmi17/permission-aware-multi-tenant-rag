@@ -284,21 +284,29 @@ function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').
 function setMsg(id, text, ok) { var el = document.getElementById(id); el.textContent = text; el.className = ok ? 'ok' : (text ? 'err' : ''); }
 function headers() { return { 'Content-Type': 'application/json', 'X-User-Id': currentUser.id, 'X-Tenant-Id': currentUser.tenant_id }; }
 function authHeaders() { return { 'X-User-Id': currentUser.id, 'X-Tenant-Id': currentUser.tenant_id }; }
+function timeoutSignal(ms) { var ctrl = new AbortController(); setTimeout(function () { ctrl.abort(); }, ms); return ctrl.signal; }
+var FETCH_TIMEOUT_MS = 10000;
+var HEALTH_RETRY_MS = 5000;
+var healthRetryTimer = null;
 
 async function loadUsers() {
-  var res = await fetch('/demo/users');
-  var users = await res.json();
-  var sel = document.getElementById('userSelect');
-  sel.innerHTML = '';
-  users.forEach(function (u) {
-    var opt = document.createElement('option');
-    opt.value = u.id;
-    opt.textContent = u.name + ' \u00b7 ' + u.tenant_id + ' \u00b7 ' + u.role;
-    opt.dataset.user = JSON.stringify(u);
-    sel.appendChild(opt);
-  });
-  currentUser = users[0];
-  updateWho();
+  try {
+    var res = await fetch('/demo/users', { signal: timeoutSignal(FETCH_TIMEOUT_MS) });
+    var users = await res.json();
+    var sel = document.getElementById('userSelect');
+    sel.innerHTML = '';
+    users.forEach(function (u) {
+      var opt = document.createElement('option');
+      opt.value = u.id;
+      opt.textContent = u.name + ' \u00b7 ' + u.tenant_id + ' \u00b7 ' + u.role;
+      opt.dataset.user = JSON.stringify(u);
+      sel.appendChild(opt);
+    });
+    currentUser = users[0];
+    updateWho();
+  } catch (e) {
+    currentUser = null;
+  }
 }
 
 function updateWho() {
@@ -325,22 +333,24 @@ async function refreshHealth() {
   var dot = document.getElementById('statusDot');
   var txt = document.getElementById('statusText');
   try {
-    var res = await fetch('/health');
+    var res = await fetch('/health', { signal: timeoutSignal(FETCH_TIMEOUT_MS) });
     var h = await res.json();
+    if (healthRetryTimer) { clearTimeout(healthRetryTimer); healthRetryTimer = null; }
     dot.className = 'dot';
     txt.textContent = 'Operational';
     document.getElementById('healthLine').textContent = 'Embeddings ' + h.embedding_provider + ' \u00b7 vectors ' + h.vector_backend + ' \u00b7 model ' + h.llm_provider + ' \u00b7 auth ' + h.auth_mode + ' \u00b7 tenants ' + h.tenant_count;
   } catch (e) {
     dot.className = 'dot down';
-    txt.textContent = 'Unreachable';
-    document.getElementById('healthLine').textContent = 'Service status: unreachable. It may be waking up, try again in a few seconds.';
+    txt.textContent = 'Waking up…';
+    document.getElementById('healthLine').textContent = 'The service is waking up. Retrying the health check automatically.';
+    if (!healthRetryTimer) { healthRetryTimer = setTimeout(function () { healthRetryTimer = null; refreshHealth(); }, HEALTH_RETRY_MS); }
   }
 }
 
 async function seed() {
   var btn = document.getElementById('seedBtn'); btn.disabled = true; setMsg('seedStatus', 'Loading\u2026', true);
   try {
-    var res = await fetch('/seed', {method: 'POST'});
+    var res = await fetch('/seed', {method: 'POST', signal: timeoutSignal(FETCH_TIMEOUT_MS)});
     var data = await res.json();
     setMsg('seedStatus', 'Seeded ' + data.tenants + ' tenant(s), ' + data.users + ' user(s), ' + data.documents + ' document(s).', true);
     await loadUsers();
@@ -357,7 +367,7 @@ async function ingest() {
   var usersRaw = document.getElementById('allowedUsers').value.trim();
   var users = usersRaw ? usersRaw.split(',').map(function (s) { return s.trim(); }).filter(function (s) { return s; }) : [];
   try {
-    const res = await fetch('/documents', { method: 'POST', headers: headers(), body: JSON.stringify({ title: document.getElementById('title').value, content: document.getElementById('content').value, allowed_roles: roles, allowed_users: users }) });
+    const res = await fetch('/documents', { method: 'POST', headers: headers(), signal: timeoutSignal(FETCH_TIMEOUT_MS), body: JSON.stringify({ title: document.getElementById('title').value, content: document.getElementById('content').value, allowed_roles: roles, allowed_users: users }) });
     const data = await res.json();
     if (res.ok) { setMsg('ingestStatus', 'Ingested into ' + data.tenant_id + ' with ' + data.chunks.length + ' chunk(s).', true); refreshDocs(); refreshAudit(); }
     else setMsg('ingestStatus', 'Error ' + res.status + ': ' + (data.detail || JSON.stringify(data)), false);
@@ -369,7 +379,7 @@ async function ask() {
   if (!currentUser) { setMsg('askStatus', 'Load the sample corpus first so a user exists.', false); return; }
   var btn = document.getElementById('askBtn'); btn.disabled = true; setMsg('askStatus', 'Searching\u2026', true);
   try {
-    const res = await fetch('/query', { method: 'POST', headers: headers(), body: JSON.stringify({question: document.getElementById('question').value, top_k: 5}) });
+    const res = await fetch('/query', { method: 'POST', headers: headers(), signal: timeoutSignal(FETCH_TIMEOUT_MS), body: JSON.stringify({question: document.getElementById('question').value, top_k: 5}) });
     const data = await res.json();
     if (!res.ok) { setMsg('askStatus', 'Error ' + res.status + ': ' + (data.detail || JSON.stringify(data)), false); btn.disabled = false; return; }
     var html = esc(data.answer || '').replace(/\[([0-9a-f]+-[0-9]+)\]/g, '<span class="cite">$1</span>');
@@ -434,10 +444,14 @@ function accessLabel(doc) {
 }
 
 async function refreshDocs() {
-  if (!currentUser) return;
   var box = document.getElementById('docs');
+  if (!currentUser) {
+    document.getElementById('docCount').textContent = '';
+    box.innerHTML = '<p class="meta">No documents visible yet. Load the sample corpus above.</p>';
+    return;
+  }
   try {
-    var res = await fetch('/documents', { headers: authHeaders() });
+    var res = await fetch('/documents', { headers: authHeaders(), signal: timeoutSignal(FETCH_TIMEOUT_MS) });
     var docs = await res.json();
     document.getElementById('docCount').textContent = docs.length + ' document(s) visible to ' + currentUser.name + '.';
     box.innerHTML = '';
@@ -454,25 +468,27 @@ async function refreshDocs() {
   } catch (e) { box.innerHTML = '<p class="meta">Could not load documents.</p>'; }
 }
 
+function writeAuditEmpty(body) {
+  body.innerHTML = '';
+  var row = document.createElement('tr');
+  var cell = document.createElement('td');
+  cell.colSpan = 7;
+  cell.className = 'meta';
+  cell.textContent = 'No audit entries yet. Ask a question or list documents to create some.';
+  row.appendChild(cell);
+  body.appendChild(row);
+}
+
 async function refreshAudit() {
-  if (!currentUser) return;
   var body = document.getElementById('auditBody');
   var note = document.getElementById('audit');
+  if (!currentUser) { writeAuditEmpty(body); note.innerHTML = ''; return; }
   try {
-    var res = await fetch('/audit?limit=10', { headers: authHeaders() });
+    var res = await fetch('/audit?limit=10', { headers: authHeaders(), signal: timeoutSignal(FETCH_TIMEOUT_MS) });
     var entries = await res.json();
     body.innerHTML = '';
     note.innerHTML = '';
-    if (!entries.length) {
-      var row = document.createElement('tr');
-      var cell = document.createElement('td');
-      cell.colSpan = 7;
-      cell.className = 'meta';
-      cell.textContent = 'No audit entries yet. Ask a question or list documents to create some.';
-      row.appendChild(cell);
-      body.appendChild(row);
-      return;
-    }
+    if (!entries.length) { writeAuditEmpty(body); return; }
     entries.forEach(function (e) {
       var row = document.createElement('tr');
       var action = document.createElement('td');
@@ -492,7 +508,8 @@ async function refreshAudit() {
   } catch (e) { body.innerHTML = ''; note.innerHTML = '<p class="meta">Could not load the audit log.</p>'; }
 }
 
-loadUsers().then(function () { refreshHealth(); refreshDocs(); refreshAudit(); });
+refreshHealth();
+loadUsers().then(function () { refreshDocs(); refreshAudit(); });
 </script>
 </body>
 </html>
