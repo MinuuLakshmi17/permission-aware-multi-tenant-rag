@@ -1,0 +1,25 @@
+services:
+  app:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      - RAG_DATA_DIR=/app/data
+      # CHROMA_URL=http://chroma:8000
+      # OPENAI_API_KEY=
+      # ANTHROPIC_API_KEY=
+    volumes:
+      - rag_data:/app/data
+    depends_on:
+      - chroma
+
+  chroma:
+    image: chromadb/chroma:1.0.0
+    ports:
+      - "8001:8000"
+    volumes:
+      - chroma_data:/chroma/chroma
+
+volumes:
+  rag_data:
+  chroma_data:

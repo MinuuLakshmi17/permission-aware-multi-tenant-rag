@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Permission Aware Multi Tenant RAG</title>
+<style>
+  :root { --bg:#f4f4f9; --card:#ffffff; --ink:#1a1626; --muted:#5d5a6e; --line:#e2e0ee; --accent:#4f46e5; --good:#15803d; --soft:#eef2ff; --warn:#b45309; --bad:#b91c1c; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  header { background:#17122e; color:#fff; padding:34px 20px 28px; }
+  .wrap { max-width:940px; margin:0 auto; padding:0 20px; }
+  header h1 { margin:0 0 8px; font-size:30px; letter-spacing:-0.02em; }
+  header p { margin:0; color:#c3bfe0; font-size:16px; line-height:1.55; max-width:720px; }
+  .badges { margin-top:16px; display:flex; flex-wrap:wrap; gap:8px; }
+  .badge { font-size:12.5px; font-weight:600; padding:5px 10px; border-radius:999px; background:rgba(255,255,255,.12); color:#ddd9f5; border:1px solid rgba(255,255,255,.18); }
+  .statusline { margin-top:14px; font-size:13.5px; color:#a49ec7; }
+  .statusline b { color:#7dd3a8; font-weight:600; }
+  main { max-width:940px; margin:0 auto; padding:24px 20px 48px; }
+  .flow { display:grid; grid-template-columns: repeat(5, 1fr); gap:10px; margin:0 0 22px; }
+  .step { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; }
+  .step .n { font-size:12px; font-weight:700; color:var(--accent); letter-spacing:.04em; }
+  .step h3 { margin:6px 0 4px; font-size:14.5px; }
+  .step p { margin:0; font-size:13px; color:var(--muted); line-height:1.5; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:22px; margin-bottom:20px; box-shadow:0 1px 2px rgba(23,18,46,.05); }
+  .card h2 { margin:0 0 4px; font-size:19px; }
+  .card h2 .num { display:inline-block; width:26px; height:26px; line-height:26px; text-align:center; border-radius:50%; background:var(--accent); color:#fff; font-size:14px; margin-right:8px; }
+  .card .hint { color:var(--muted); font-size:14px; margin:0 0 16px; line-height:1.5; }
+  label { display:block; font-size:13px; font-weight:600; margin:12px 0 5px; }
+  input, textarea, select { width:100%; border:1px solid var(--line); border-radius:9px; padding:11px 12px; font-size:15px; font-family:inherit; background:#fff; }
+  input:focus, textarea:focus, select:focus { outline:2px solid var(--accent); outline-offset:1px; border-color:var(--accent); }
+  textarea { min-height:96px; resize:vertical; }
+  .row { display:flex; gap:10px; align-items:center; margin-top:16px; flex-wrap:wrap; }
+  button { background:var(--accent); color:#fff; border:0; border-radius:9px; padding:11px 18px; font-size:15px; font-weight:650; cursor:pointer; }
+  button:hover { background:#4338ca; }
+  button:disabled { opacity:.55; cursor:default; }
+  button.ghost { background:#fff; color:var(--ink); border:1px solid var(--line); font-weight:600; }
+  button.ghost:hover { background:#f2f2f8; }
+  .ok { color:var(--good); font-size:14px; }
+  .err { color:var(--bad); font-size:14px; }
+  .checks { display:flex; gap:16px; flex-wrap:wrap; margin-top:6px; }
+  .checks label { display:flex; gap:6px; align-items:center; margin:0; font-weight:500; font-size:14px; }
+  .checks input { width:auto; }
+  #answerCard { display:none; margin-top:18px; }
+  #answerCard.show { display:block; }
+  .answer { background:var(--soft); border-left:4px solid var(--accent); border-radius:10px; padding:16px 18px; font-size:15.5px; line-height:1.65; }
+  .cite { display:inline-block; font-size:12px; font-weight:700; background:#e0e7ff; color:#3730a3; border-radius:6px; padding:2px 7px; margin:0 2px; white-space:nowrap; }
+  .panel { display:grid; grid-template-columns: repeat(3, 1fr); gap:10px; margin-top:14px; }
+  .panel .cell { background:#f7f7fc; border:1px solid var(--line); border-radius:10px; padding:10px 12px; }
+  .panel .lab { font-size:11.5px; font-weight:700; color:var(--muted); letter-spacing:.04em; text-transform:uppercase; }
+  .panel .val { font-size:14.5px; font-weight:650; margin-top:3px; word-break:break-word; }
+  .panel .val.warn { color:var(--warn); }
+  .chunk { border:1px solid var(--line); border-radius:12px; padding:16px; margin-top:14px; }
+  .chunk .head { display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:8px; }
+  .chunk .id { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size:12.5px; font-weight:700; background:#eef2f7; border-radius:6px; padding:3px 8px; }
+  .chunk .topic { font-size:12.5px; color:var(--muted); }
+  .chunk p.text { margin:0 0 12px; font-size:14.5px; line-height:1.6; }
+  .scores { display:grid; grid-template-columns:1fr 1fr; gap:8px 18px; }
+  .score { font-size:12.5px; }
+  .score .lab { display:flex; justify-content:space-between; color:var(--muted); margin-bottom:3px; }
+  .score .lab b { color:var(--ink); font-weight:650; }
+  .bar { height:6px; border-radius:999px; background:#e6e6f1; overflow:hidden; }
+  .bar i { display:block; height:100%; background:var(--accent); border-radius:999px; }
+  .meta { font-size:13px; color:var(--muted); margin-top:12px; }
+  .doc { border:1px solid var(--line); border-radius:12px; padding:14px 16px; margin-top:12px; }
+  .doc .t { font-size:15px; font-weight:650; }
+  .doc .d { font-size:13.5px; color:var(--muted); margin-top:4px; line-height:1.55; }
+  .pill { display:inline-block; padding:3px 10px; border-radius:999px; font-size:12px; font-weight:700; margin-left:8px; vertical-align:middle; }
+  .pill.public { background:#dcfce7; color:var(--good); }
+  .pill.role { background:#fef3c7; color:var(--warn); }
+  .pill.user { background:#fee2e2; color:var(--bad); }
+  .audit { border:1px solid var(--line); border-radius:12px; padding:12px 16px; margin-top:12px; font-size:13.5px; line-height:1.55; }
+  .audit .a { font-weight:650; }
+  .audit .m { color:var(--muted); }
+  .audit .denied { color:var(--bad); font-weight:700; }
+  .audit .allowed { color:var(--good); font-weight:700; }
+  footer { border-top:1px solid var(--line); padding:18px 0 0; color:var(--muted); font-size:13.5px; line-height:1.6; }
+  footer a { color:var(--accent); text-decoration:none; }
+  footer a:hover { text-decoration:underline; }
+  @media (max-width: 640px) { .flow, .panel { grid-template-columns:1fr 1fr; } .scores { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <h1>Permission Aware Multi Tenant RAG</h1>
+    <p>Retrieval filtered by who is asking. Every chunk carries its tenant and its access rules, the filter runs before ranking, and every query and document read is written to the audit log.</p>
+    <div class="badges">
+      <span class="badge">Tenant isolation</span>
+      <span class="badge">Role filtering</span>
+      <span class="badge">User restricted docs</span>
+      <span class="badge">Filter before ranking</span>
+      <span class="badge">Audit log</span>
+    </div>
+    <div class="statusline" id="healthLine">Checking service health…</div>
+  </div>
+</header>
+<main>
+  <div class="flow">
+    <div class="step"><div class="n">STEP 1</div><h3>Identify</h3><p>The caller is resolved from their user and tenant headers.</p></div>
+    <div class="step"><div class="n">STEP 2</div><h3>Filter</h3><p>Only chunks the caller may read enter the candidate set.</p></div>
+    <div class="step"><div class="n">STEP 3</div><h3>Retrieve</h3><p>Dense search and BM25 rank the visible chunks only.</p></div>
+    <div class="step"><div class="n">STEP 4</div><h3>Answer</h3><p>The answer cites visible chunks and nothing else.</p></div>
+    <div class="step"><div class="n">STEP 5</div><h3>Audit</h3><p>Every query and read is written to the audit log.</p></div>
+  </div>
+
+  <div class="card">
+    <h2><span class="num">1</span>Act as a user</h2>
+    <p class="hint">Pick a seeded user to see the service through their eyes. The same question returns different answers for different tenants and roles. <span id="whoLine"></span></p>
+    <label for="userSelect">Current user</label>
+    <select id="userSelect" onchange="switchUser()"></select>
+    <div class="row">
+      <button class="ghost" id="seedBtn" onclick="seed()">Load sample tenants and documents</button>
+      <span id="seedStatus"></span>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2><span class="num">2</span>Ingest a document</h2>
+    <p class="hint">The document lands in the current user's tenant. Leave the role boxes empty to make it public inside the tenant, tick roles to restrict it, or name specific users to restrict it further.</p>
+    <label for="title">Document title</label>
+    <input id="title" value="Team note">
+    <label for="content">Document text</label>
+    <textarea id="content">The team ships every Thursday. The release checklist lives in the wiki and the on call engineer runs it.</textarea>
+    <label>Allowed roles (empty means every role in the tenant)</label>
+    <div class="checks">
+      <label><input type="checkbox" class="roleBox" value="admin"> admin</label>
+      <label><input type="checkbox" class="roleBox" value="member"> member</label>
+      <label><input type="checkbox" class="roleBox" value="viewer"> viewer</label>
+    </div>
+    <label for="allowedUsers">Allowed users (comma separated ids, empty means no per user restriction)</label>
+    <input id="allowedUsers" placeholder="acme-admin, acme-member">
+    <div class="row">
+      <button id="ingestBtn" onclick="ingest()">Ingest document</button>
+      <span id="ingestStatus"></span>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2><span class="num">3</span>Ask a question</h2>
+    <p class="hint">The answer is built only from chunks the current user may read. The panel below it shows how many chunks the filter removed and why.</p>
+    <label for="question">Your question</label>
+    <input id="question" value="What are the salary bands?">
+    <div class="row">
+      <button id="askBtn" onclick="ask()">Ask</button>
+      <span id="askStatus"></span>
+    </div>
+    <div id="answerCard">
+      <div class="answer" id="answer"></div>
+      <div class="panel" id="filterPanel"></div>
+      <div class="meta" id="answerMeta"></div>
+      <div id="chunks"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2><span class="num">4</span>Documents this user may see</h2>
+    <p class="hint">The list below is already filtered: restricted documents simply do not appear for users who may not read them.</p>
+    <div class="row" style="margin-top:0;">
+      <button class="ghost" onclick="refreshDocs()">Refresh list</button>
+      <span id="docCount"></span>
+    </div>
+    <div id="docs"></div>
+  </div>
+
+  <div class="card">
+    <h2><span class="num">5</span>Audit log</h2>
+    <p class="hint">Recent audit entries for the current user's tenant. The log is append only: there is no endpoint that deletes or edits it.</p>
+    <div class="row" style="margin-top:0;">
+      <button class="ghost" onclick="refreshAudit()">Refresh log</button>
+    </div>
+    <div id="audit"></div>
+  </div>
+
+  <footer>
+    Built with FastAPI, SQLite, and Prometheus. Explore the API at <a href="/docs">/docs</a>, check the backends at <a href="/health">/health</a>, or watch the metrics at <a href="/metrics">/metrics</a>. Identity here is demo grade header auth: anyone who knows a user id can claim that identity, so this service must never guard real data as it stands.
+  </footer>
+</main>
+<script>
+var currentUser = null;
+function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+function setMsg(id, text, ok) { var el = document.getElementById(id); el.textContent = text; el.className = ok ? 'ok' : (text ? 'err' : ''); }
+function headers() { return { 'Content-Type': 'application/json', 'X-User-Id': currentUser.id, 'X-Tenant-Id': currentUser.tenant_id }; }
+function authHeaders() { return { 'X-User-Id': currentUser.id, 'X-Tenant-Id': currentUser.tenant_id }; }
+
+async function loadUsers() {
+  var res = await fetch('/demo/users');
+  var users = await res.json();
+  var sel = document.getElementById('userSelect');
+  sel.innerHTML = '';
+  users.forEach(function (u) {
+    var opt = document.createElement('option');
+    opt.value = u.id;
+    opt.textContent = u.name + ' — ' + u.tenant_id + ' · ' + u.role;
+    opt.dataset.user = JSON.stringify(u);
+    sel.appendChild(opt);
+  });
+  currentUser = users[0];
+  updateWho();
+}
+
+function updateWho() {
+  document.getElementById('whoLine').textContent = 'Acting as ' + currentUser.name + ' (' + currentUser.tenant_id + ', ' + currentUser.role + ').';
+}
+
+function switchUser() {
+  var sel = document.getElementById('userSelect');
+  currentUser = JSON.parse(sel.options[sel.selectedIndex].dataset.user);
+  updateWho();
+  document.getElementById('answerCard').classList.remove('show');
+  refreshDocs();
+  refreshAudit();
+}
+
+async function refreshHealth() {
+  try {
+    var res = await fetch('/health');
+    var h = await res.json();
+    document.getElementById('healthLine').innerHTML = 'Service status: <b>' + esc(h.status) + '</b> &nbsp;·&nbsp; embeddings ' + esc(h.embedding_provider) + ' &nbsp;·&nbsp; vectors ' + esc(h.vector_backend) + ' &nbsp;·&nbsp; model ' + esc(h.llm_provider) + ' &nbsp;·&nbsp; auth ' + esc(h.auth_mode) + ' &nbsp;·&nbsp; tenants ' + esc(h.tenant_count);
+  } catch (e) {
+    document.getElementById('healthLine').textContent = 'Service status: unreachable. It may be waking up, try again in a few seconds.';
+  }
+}
+
+async function seed() {
+  var btn = document.getElementById('seedBtn'); btn.disabled = true; setMsg('seedStatus', 'Loading…', true);
+  try {
+    var res = await fetch('/seed', {method: 'POST'});
+    var data = await res.json();
+    setMsg('seedStatus', 'Seeded ' + data.tenants + ' tenant(s), ' + data.users + ' user(s), ' + data.documents + ' document(s).', true);
+    await loadUsers();
+    refreshDocs();
+    refreshAudit();
+  } catch (e) { setMsg('seedStatus', 'Could not reach the server.', false); }
+  btn.disabled = false;
+}
+
+async function ingest() {
+  if (!currentUser) { setMsg('ingestStatus', 'Load the sample corpus first so a user exists.', false); return; }
+  var btn = document.getElementById('ingestBtn'); btn.disabled = true; setMsg('ingestStatus', 'Ingesting…', true);
+  var roles = Array.prototype.slice.call(document.querySelectorAll('.roleBox:checked')).map(function (c) { return c.value; });
+  var usersRaw = document.getElementById('allowedUsers').value.trim();
+  var users = usersRaw ? usersRaw.split(',').map(function (s) { return s.trim(); }).filter(function (s) { return s; }) : [];
+  try {
+    const res = await fetch('/documents', { method: 'POST', headers: headers(), body: JSON.stringify({ title: document.getElementById('title').value, content: document.getElementById('content').value, allowed_roles: roles, allowed_users: users }) });
+    const data = await res.json();
+    if (res.ok) { setMsg('ingestStatus', 'Ingested into ' + data.tenant_id + ' with ' + data.chunks.length + ' chunk(s).', true); refreshDocs(); refreshAudit(); }
+    else setMsg('ingestStatus', 'Error ' + res.status + ': ' + (data.detail || JSON.stringify(data)), false);
+  } catch (e) { setMsg('ingestStatus', 'Could not reach the server.', false); }
+  btn.disabled = false;
+}
+
+async function ask() {
+  if (!currentUser) { setMsg('askStatus', 'Load the sample corpus first so a user exists.', false); return; }
+  var btn = document.getElementById('askBtn'); btn.disabled = true; setMsg('askStatus', 'Searching…', true);
+  try {
+    const res = await fetch('/query', { method: 'POST', headers: headers(), body: JSON.stringify({question: document.getElementById('question').value, top_k: 5}) });
+    const data = await res.json();
+    if (!res.ok) { setMsg('askStatus', 'Error ' + res.status + ': ' + (data.detail || JSON.stringify(data)), false); btn.disabled = false; return; }
+    var html = esc(data.answer || '').replace(/\[([0-9a-f]+-[0-9]+)\]/g, '<span class="cite">$1</span>');
+    document.getElementById('answer').innerHTML = html;
+    var panel = document.getElementById('filterPanel');
+    panel.innerHTML = '';
+    var cells = [
+      ['Tenant', data.tenant_id],
+      ['Role', data.role],
+      ['Chunks filtered out', String(data.chunks_filtered_out), data.chunks_filtered_out > 0]
+    ];
+    cells.forEach(function (c) {
+      var div = document.createElement('div'); div.className = 'cell';
+      var lab = document.createElement('div'); lab.className = 'lab'; lab.textContent = c[0]; div.appendChild(lab);
+      var val = document.createElement('div'); val.className = 'val' + (c[2] ? ' warn' : ''); val.textContent = c[1]; div.appendChild(val);
+      panel.appendChild(div);
+    });
+    var note = document.createElement('div');
+    note.className = 'meta';
+    note.textContent = data.chunks_filtered_out > 0
+      ? 'The filter removed ' + data.chunks_filtered_out + ' chunk(s) from this tenant that this role may not read. Chunks from other tenants never enter the corpus at all.'
+      : 'No chunks were filtered out for this caller.';
+    panel.appendChild(note);
+    document.getElementById('answerMeta').textContent = 'Retrieval latency: ' + (data.latency_ms != null ? data.latency_ms.toFixed(1) + ' ms' : 'n/a') + ' · ' + (data.chunks || []).length + ' chunk(s) retrieved';
+    document.getElementById('answerCard').classList.add('show');
+    var box = document.getElementById('chunks'); box.innerHTML = '';
+    var chunks = data.chunks || [];
+    var max = { dense: 0, bm25: 0, fusion: 0, rerank: 0 };
+    chunks.forEach(function (c) { max.dense = Math.max(max.dense, c.dense_score || 0); max.bm25 = Math.max(max.bm25, c.bm25_score || 0); max.fusion = Math.max(max.fusion, c.fusion_score || 0); max.rerank = Math.max(max.rerank, c.rerank_score || 0); });
+    chunks.forEach(function (c) {
+      var div = document.createElement('div'); div.className = 'chunk';
+      var head = document.createElement('div'); head.className = 'head';
+      var id = document.createElement('span'); id.className = 'id'; id.textContent = c.id; head.appendChild(id);
+      var topic = document.createElement('span'); topic.className = 'topic'; topic.textContent = (c.metadata && c.metadata.topic) ? c.metadata.topic : ''; head.appendChild(topic);
+      div.appendChild(head);
+      var p = document.createElement('p'); p.className = 'text'; p.textContent = c.text; div.appendChild(p);
+      var scores = document.createElement('div'); scores.className = 'scores';
+      [['Dense', c.dense_score, max.dense], ['BM25', c.bm25_score, max.bm25], ['Fusion', c.fusion_score, max.fusion], ['Rerank', c.rerank_score, max.rerank]].forEach(function (s) {
+        var wrap = document.createElement('div'); wrap.className = 'score';
+        var lab = document.createElement('div'); lab.className = 'lab';
+        var name = document.createElement('span'); name.textContent = s[0]; lab.appendChild(name);
+        var val = document.createElement('b'); val.textContent = (s[1] || 0).toFixed(3); lab.appendChild(val);
+        wrap.appendChild(lab);
+        var bar = document.createElement('div'); bar.className = 'bar';
+        var fill = document.createElement('i'); fill.style.width = (s[2] > 0 ? Math.max(4, (s[1] || 0) / s[2] * 100) : 0) + '%'; bar.appendChild(fill);
+        wrap.appendChild(bar);
+        scores.appendChild(wrap);
+      });
+      div.appendChild(scores);
+      box.appendChild(div);
+    });
+    setMsg('askStatus', '', true);
+    refreshAudit();
+  } catch (e) { setMsg('askStatus', 'Could not reach the server.', false); }
+  btn.disabled = false;
+}
+
+function accessLabel(doc) {
+  if (doc.allowed_users && doc.allowed_users.length) return ['Named users', 'user'];
+  if (doc.allowed_roles && doc.allowed_roles.length) return [doc.allowed_roles.join(', ') + ' only', 'role'];
+  return ['Public in tenant', 'public'];
+}
+
+async function refreshDocs() {
+  if (!currentUser) return;
+  var box = document.getElementById('docs');
+  try {
+    var res = await fetch('/documents', { headers: authHeaders() });
+    var docs = await res.json();
+    document.getElementById('docCount').textContent = docs.length + ' document(s) visible to ' + currentUser.name + '.';
+    box.innerHTML = '';
+    if (!docs.length) { box.innerHTML = '<p class="meta">No documents visible yet. Load the sample corpus above.</p>'; return; }
+    docs.forEach(function (d) {
+      var div = document.createElement('div'); div.className = 'doc';
+      var t = document.createElement('div'); t.className = 't'; t.textContent = d.title;
+      var lab = accessLabel(d);
+      var pill = document.createElement('span'); pill.className = 'pill ' + lab[1]; pill.textContent = lab[0]; t.appendChild(pill);
+      div.appendChild(t);
+      var dd = document.createElement('div'); dd.className = 'd'; dd.textContent = (d.content || '').slice(0, 220) + (d.content && d.content.length > 220 ? '…' : ''); div.appendChild(dd);
+      box.appendChild(div);
+    });
+  } catch (e) { box.innerHTML = '<p class="meta">Could not load documents.</p>'; }
+}
+
+async function refreshAudit() {
+  if (!currentUser) return;
+  var box = document.getElementById('audit');
+  try {
+    var res = await fetch('/audit?limit=10', { headers: authHeaders() });
+    var entries = await res.json();
+    box.innerHTML = '';
+    if (!entries.length) { box.innerHTML = '<p class="meta">No audit entries yet. Ask a question or list documents to create some.</p>'; return; }
+    entries.forEach(function (e) {
+      var div = document.createElement('div'); div.className = 'audit';
+      var a = document.createElement('div'); a.className = 'a'; a.textContent = e.action + ' · ' + e.user_id + ' (' + e.role + ')'; div.appendChild(a);
+      var m = document.createElement('div'); m.className = 'm';
+      m.textContent = e.target + ' · returned ' + e.chunks_returned + ' · filtered out ' + e.chunks_filtered_out + ' · ' + (e.created_at || '');
+      div.appendChild(m);
+      var dec = document.createElement('div');
+      dec.innerHTML = 'Decision: <span class="' + (e.decision === 'denied' ? 'denied' : 'allowed') + '">' + esc(e.decision) + '</span>' + (e.detail ? ' · ' + esc(e.detail) : '');
+      div.appendChild(dec);
+      box.appendChild(div);
+    });
+  } catch (e) { box.innerHTML = '<p class="meta">Could not load the audit log.</p>'; }
+}
+
+loadUsers().then(function () { refreshHealth(); refreshDocs(); refreshAudit(); });
+</script>
+</body>
+</html>

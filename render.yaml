@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: permission-aware-multi-tenant-rag
+    env: python
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    envVars:
+      - key: RAG_DATA_DIR
+        value: /opt/render/project/data
+      - key: PYTHON_VERSION
+        value: 3.12.0
