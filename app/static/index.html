@@ -5,110 +5,200 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Permission Aware Multi Tenant RAG</title>
 <style>
-  :root { --bg:#f4f4f9; --card:#ffffff; --ink:#1a1626; --muted:#5d5a6e; --line:#e2e0ee; --accent:#4f46e5; --good:#15803d; --soft:#eef2ff; --warn:#b45309; --bad:#b91c1c; }
+  :root {
+    --bg:#f8fafc; --card:#ffffff; --ink:#0f172a; --muted:#64748b; --faint:#94a3b8;
+    --line:#e2e8f0; --line-soft:#eef2f7;
+    --accent:#2563eb; --accent-dark:#1d4ed8; --accent-soft:#eff6ff; --accent-line:#dbeafe;
+    --good:#15803d; --good-soft:#dcfce7;
+    --warn:#b45309; --warn-soft:#fef3c7;
+    --bad:#b91c1c; --bad-soft:#fee2e2;
+    --topbar:#0b1220;
+  }
   * { box-sizing:border-box; }
-  body { margin:0; background:var(--bg); color:var(--ink); font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
-  header { background:#17122e; color:#fff; padding:34px 20px 28px; }
-  .wrap { max-width:940px; margin:0 auto; padding:0 20px; }
-  header h1 { margin:0 0 8px; font-size:30px; letter-spacing:-0.02em; }
-  header p { margin:0; color:#c3bfe0; font-size:16px; line-height:1.55; max-width:720px; }
-  .badges { margin-top:16px; display:flex; flex-wrap:wrap; gap:8px; }
-  .badge { font-size:12.5px; font-weight:600; padding:5px 10px; border-radius:999px; background:rgba(255,255,255,.12); color:#ddd9f5; border:1px solid rgba(255,255,255,.18); }
-  .statusline { margin-top:14px; font-size:13.5px; color:#a49ec7; }
-  .statusline b { color:#7dd3a8; font-weight:600; }
-  main { max-width:940px; margin:0 auto; padding:24px 20px 48px; }
-  .flow { display:grid; grid-template-columns: repeat(5, 1fr); gap:10px; margin:0 0 22px; }
-  .step { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; }
-  .step .n { font-size:12px; font-weight:700; color:var(--accent); letter-spacing:.04em; }
-  .step h3 { margin:6px 0 4px; font-size:14.5px; }
-  .step p { margin:0; font-size:13px; color:var(--muted); line-height:1.5; }
-  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:22px; margin-bottom:20px; box-shadow:0 1px 2px rgba(23,18,46,.05); }
-  .card h2 { margin:0 0 4px; font-size:19px; }
-  .card h2 .num { display:inline-block; width:26px; height:26px; line-height:26px; text-align:center; border-radius:50%; background:var(--accent); color:#fff; font-size:14px; margin-right:8px; }
-  .card .hint { color:var(--muted); font-size:14px; margin:0 0 16px; line-height:1.5; }
-  label { display:block; font-size:13px; font-weight:600; margin:12px 0 5px; }
-  input, textarea, select { width:100%; border:1px solid var(--line); border-radius:9px; padding:11px 12px; font-size:15px; font-family:inherit; background:#fff; }
+  body { margin:0; background:var(--bg); color:var(--ink); font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; -webkit-font-smoothing:antialiased; }
+
+  /* Top bar */
+  .topbar { background:var(--topbar); color:#fff; }
+  .topbar-inner { max-width:1080px; margin:0 auto; padding:18px 24px; display:flex; justify-content:space-between; align-items:center; gap:20px; flex-wrap:wrap; }
+  .brand { display:flex; gap:14px; align-items:center; min-width:0; }
+  .mark { width:42px; height:42px; border-radius:11px; background:var(--accent); display:flex; align-items:center; justify-content:center; flex:none; }
+  .wordmark h1 { margin:0; font-size:19px; font-weight:700; letter-spacing:-0.01em; line-height:1.25; }
+  .wordmark p { margin:3px 0 0; color:#94a3b8; font-size:13.5px; line-height:1.4; }
+  .statusbox { text-align:right; }
+  .status { display:inline-flex; align-items:center; gap:9px; background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.14); border-radius:999px; padding:8px 14px; }
+  .dot { width:8px; height:8px; border-radius:50%; background:#22c55e; box-shadow:0 0 0 3px rgba(34,197,94,.22); flex:none; }
+  .dot.down { background:#ef4444; box-shadow:0 0 0 3px rgba(239,68,68,.22); }
+  .status .txt { font-size:13px; font-weight:650; color:#e2e8f0; }
+  .status-sub { margin-top:7px; font-size:12px; color:#7c86a0; }
+
+  main { max-width:1080px; margin:0 auto; padding:32px 24px 56px; }
+
+  /* Page header */
+  .pagehead { margin-bottom:26px; }
+  .eyebrow { font-size:11.5px; font-weight:700; letter-spacing:.09em; text-transform:uppercase; color:var(--accent); }
+  .pagehead h2 { margin:8px 0 8px; font-size:32px; line-height:1.15; font-weight:750; letter-spacing:-0.025em; }
+  .pagehead p { margin:0; font-size:15.5px; line-height:1.6; color:var(--muted); max-width:720px; }
+
+  /* Pipeline strip */
+  .pipeline { background:var(--card); border:1px solid var(--line); border-radius:14px; margin-bottom:22px; display:flex; align-items:stretch; overflow:hidden; box-shadow:0 1px 2px rgba(15,23,42,.04); }
+  .pstep { flex:1; padding:16px 18px; min-width:0; }
+  .pstep + .pstep { border-left:1px solid var(--line-soft); }
+  .pstep .k { font-size:11px; font-weight:700; letter-spacing:.07em; text-transform:uppercase; color:var(--accent); }
+  .pstep h3 { margin:5px 0 3px; font-size:14.5px; font-weight:650; }
+  .pstep p { margin:0; font-size:12.5px; line-height:1.5; color:var(--muted); }
+  .psep { display:flex; align-items:center; color:#cbd5e1; font-size:18px; padding:0 2px; flex:none; }
+
+  /* Cards */
+  .card { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:26px; margin-bottom:20px; box-shadow:0 1px 2px rgba(15,23,42,.04); }
+  .card .eyebrow { color:var(--muted); }
+  .card h2 { margin:7px 0 6px; font-size:19px; font-weight:700; letter-spacing:-0.01em; }
+  .card .hint { color:var(--muted); font-size:14px; margin:0 0 18px; line-height:1.6; }
+  .card .hint:last-child { margin-bottom:0; }
+
+  label { display:block; font-size:13px; font-weight:600; margin:14px 0 6px; }
+  input, textarea, select { width:100%; border:1px solid var(--line); border-radius:10px; padding:11px 12px; font-size:15px; font-family:inherit; background:#fff; color:var(--ink); }
   input:focus, textarea:focus, select:focus { outline:2px solid var(--accent); outline-offset:1px; border-color:var(--accent); }
   textarea { min-height:96px; resize:vertical; }
   .row { display:flex; gap:10px; align-items:center; margin-top:16px; flex-wrap:wrap; }
-  button { background:var(--accent); color:#fff; border:0; border-radius:9px; padding:11px 18px; font-size:15px; font-weight:650; cursor:pointer; }
-  button:hover { background:#4338ca; }
+  button { background:var(--accent); color:#fff; border:0; border-radius:10px; padding:11px 18px; font-size:15px; font-weight:650; cursor:pointer; }
+  button:hover { background:var(--accent-dark); }
   button:disabled { opacity:.55; cursor:default; }
   button.ghost { background:#fff; color:var(--ink); border:1px solid var(--line); font-weight:600; }
-  button.ghost:hover { background:#f2f2f8; }
+  button.ghost:hover { background:#f1f5f9; }
   .ok { color:var(--good); font-size:14px; }
   .err { color:var(--bad); font-size:14px; }
-  .checks { display:flex; gap:16px; flex-wrap:wrap; margin-top:6px; }
-  .checks label { display:flex; gap:6px; align-items:center; margin:0; font-weight:500; font-size:14px; }
+
+  /* Persona */
+  .persona { display:flex; align-items:center; gap:16px; flex-wrap:wrap; }
+  .avatar { width:54px; height:54px; border-radius:50%; background:var(--accent-soft); color:var(--accent-dark); font-weight:750; font-size:18px; display:flex; align-items:center; justify-content:center; border:1px solid var(--accent-line); flex:none; }
+  .persona-id { min-width:0; }
+  .persona-id .name { font-size:17px; font-weight:700; letter-spacing:-0.01em; }
+  .persona-id .sub { font-size:13.5px; color:var(--muted); margin-top:3px; }
+  .persona select { margin-left:auto; max-width:300px; }
+  .roleBadge { display:inline-block; padding:3px 10px; border-radius:999px; font-size:12px; font-weight:700; margin-left:8px; vertical-align:middle; }
+  .roleBadge.admin { background:#dbeafe; color:#1d4ed8; }
+  .roleBadge.member { background:var(--good-soft); color:var(--good); }
+  .roleBadge.viewer { background:#f1f5f9; color:#475569; }
+
+  .checks { display:flex; gap:18px; flex-wrap:wrap; margin-top:6px; }
+  .checks label { display:flex; gap:7px; align-items:center; margin:0; font-weight:500; font-size:14px; }
   .checks input { width:auto; }
-  #answerCard { display:none; margin-top:18px; }
+
+  /* Answer */
+  #answerCard { display:none; margin-top:20px; }
   #answerCard.show { display:block; }
-  .answer { background:var(--soft); border-left:4px solid var(--accent); border-radius:10px; padding:16px 18px; font-size:15.5px; line-height:1.65; }
+  .answer { background:var(--accent-soft); border:1px solid var(--accent-line); border-left:4px solid var(--accent); border-radius:12px; padding:16px 18px; font-size:15.5px; line-height:1.65; }
   .cite { display:inline-block; font-size:12px; font-weight:700; background:#e0e7ff; color:#3730a3; border-radius:6px; padding:2px 7px; margin:0 2px; white-space:nowrap; }
-  .panel { display:grid; grid-template-columns: repeat(3, 1fr); gap:10px; margin-top:14px; }
-  .panel .cell { background:#f7f7fc; border:1px solid var(--line); border-radius:10px; padding:10px 12px; }
-  .panel .lab { font-size:11.5px; font-weight:700; color:var(--muted); letter-spacing:.04em; text-transform:uppercase; }
-  .panel .val { font-size:14.5px; font-weight:650; margin-top:3px; word-break:break-word; }
+  .panel { display:grid; grid-template-columns: repeat(3, 1fr); gap:0; margin-top:16px; background:#f8fafc; border:1px solid var(--line); border-radius:12px; overflow:hidden; }
+  .panel .cell { padding:13px 16px; }
+  .panel .cell + .cell { border-left:1px solid var(--line); }
+  .panel .lab { font-size:11px; font-weight:700; color:var(--muted); letter-spacing:.05em; text-transform:uppercase; }
+  .panel .val { font-size:15px; font-weight:700; margin-top:4px; word-break:break-word; }
   .panel .val.warn { color:var(--warn); }
-  .chunk { border:1px solid var(--line); border-radius:12px; padding:16px; margin-top:14px; }
+  .panel .meta { grid-column:1 / -1; border-top:1px solid var(--line); padding:11px 16px; }
+  .meta { font-size:13px; color:var(--muted); margin-top:12px; line-height:1.55; }
+
+  .chunk { border:1px solid var(--line); border-radius:12px; padding:16px 18px; margin-top:14px; }
   .chunk .head { display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:8px; }
   .chunk .id { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size:12.5px; font-weight:700; background:#eef2f7; border-radius:6px; padding:3px 8px; }
   .chunk .topic { font-size:12.5px; color:var(--muted); }
   .chunk p.text { margin:0 0 12px; font-size:14.5px; line-height:1.6; }
-  .scores { display:grid; grid-template-columns:1fr 1fr; gap:8px 18px; }
+  .scores { display:grid; grid-template-columns:1fr 1fr; gap:8px 20px; }
   .score { font-size:12.5px; }
-  .score .lab { display:flex; justify-content:space-between; color:var(--muted); margin-bottom:3px; }
+  .score .lab { display:flex; justify-content:space-between; color:var(--muted); margin-bottom:4px; }
   .score .lab b { color:var(--ink); font-weight:650; }
-  .bar { height:6px; border-radius:999px; background:#e6e6f1; overflow:hidden; }
+  .bar { height:5px; border-radius:999px; background:#e6e9f2; overflow:hidden; }
   .bar i { display:block; height:100%; background:var(--accent); border-radius:999px; }
-  .meta { font-size:13px; color:var(--muted); margin-top:12px; }
-  .doc { border:1px solid var(--line); border-radius:12px; padding:14px 16px; margin-top:12px; }
+
+  /* Documents list */
+  .doc { padding:16px 2px; }
+  .doc + .doc { border-top:1px solid var(--line-soft); }
   .doc .t { font-size:15px; font-weight:650; }
-  .doc .d { font-size:13.5px; color:var(--muted); margin-top:4px; line-height:1.55; }
+  .doc .d { font-size:13.5px; color:var(--muted); margin-top:5px; line-height:1.6; }
   .pill { display:inline-block; padding:3px 10px; border-radius:999px; font-size:12px; font-weight:700; margin-left:8px; vertical-align:middle; }
-  .pill.public { background:#dcfce7; color:var(--good); }
-  .pill.role { background:#fef3c7; color:var(--warn); }
-  .pill.user { background:#fee2e2; color:var(--bad); }
-  .audit { border:1px solid var(--line); border-radius:12px; padding:12px 16px; margin-top:12px; font-size:13.5px; line-height:1.55; }
-  .audit .a { font-weight:650; }
-  .audit .m { color:var(--muted); }
-  .audit .denied { color:var(--bad); font-weight:700; }
-  .audit .allowed { color:var(--good); font-weight:700; }
-  footer { border-top:1px solid var(--line); padding:18px 0 0; color:var(--muted); font-size:13.5px; line-height:1.6; }
+  .pill.public { background:var(--good-soft); color:var(--good); }
+  .pill.role { background:var(--warn-soft); color:var(--warn); }
+  .pill.user { background:var(--bad-soft); color:var(--bad); }
+
+  /* Audit table */
+  .audit-wrap { overflow-x:auto; margin-top:6px; }
+  table.audit { width:100%; border-collapse:collapse; font-size:13.5px; min-width:640px; }
+  table.audit th { text-align:left; font-size:11px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); padding:10px 12px; border-bottom:1px solid var(--line); white-space:nowrap; }
+  table.audit td { padding:11px 12px; border-bottom:1px solid var(--line-soft); vertical-align:top; line-height:1.5; }
+  table.audit tr:last-child td { border-bottom:0; }
+  table.audit .sub { color:var(--muted); font-size:12.5px; margin-top:2px; }
+  .decision { display:inline-block; padding:3px 10px; border-radius:999px; font-size:12px; font-weight:700; }
+  .decision.allowed { background:var(--good-soft); color:var(--good); }
+  .decision.denied { background:var(--bad-soft); color:var(--bad); }
+  .num { font-variant-numeric:tabular-nums; }
+
+  footer { border-top:1px solid var(--line); padding:20px 2px 0; color:var(--muted); font-size:13.5px; line-height:1.65; }
   footer a { color:var(--accent); text-decoration:none; }
   footer a:hover { text-decoration:underline; }
-  @media (max-width: 640px) { .flow, .panel { grid-template-columns:1fr 1fr; } .scores { grid-template-columns:1fr; } }
+
+  @media (max-width: 760px) {
+    .pagehead h2 { font-size:26px; }
+    .pipeline { flex-direction:column; }
+    .pstep + .pstep { border-left:0; border-top:1px solid var(--line-soft); }
+    .psep { display:none; }
+    .panel { grid-template-columns:1fr; }
+    .panel .cell + .cell { border-left:0; border-top:1px solid var(--line); }
+    .persona select { margin-left:0; max-width:100%; }
+    .scores { grid-template-columns:1fr; }
+    .statusbox { text-align:left; }
+  }
 </style>
 </head>
 <body>
-<header>
-  <div class="wrap">
-    <h1>Permission Aware Multi Tenant RAG</h1>
-    <p>Retrieval filtered by who is asking. Every chunk carries its tenant and its access rules, the filter runs before ranking, and every query and document read is written to the audit log.</p>
-    <div class="badges">
-      <span class="badge">Tenant isolation</span>
-      <span class="badge">Role filtering</span>
-      <span class="badge">User restricted docs</span>
-      <span class="badge">Filter before ranking</span>
-      <span class="badge">Audit log</span>
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">
+      <div class="mark" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 2.5 20 5.5v6c0 5-3.4 8.6-8 10-4.6-1.4-8-5-8-10v-6l8-3z" fill="#fff" opacity="0.95"/><path d="m8.5 12 2.4 2.4L15.7 9.5" stroke="#2563eb" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </div>
+      <div class="wordmark">
+        <h1>Permission Aware Multi Tenant RAG</h1>
+        <p>Access controlled retrieval for enterprise knowledge</p>
+      </div>
     </div>
-    <div class="statusline" id="healthLine">Checking service health…</div>
+    <div class="statusbox">
+      <span class="status"><span class="dot" id="statusDot"></span><span class="txt" id="statusText">Checking service…</span></span>
+      <div class="status-sub" id="healthLine">Connecting to the service…</div>
+    </div>
   </div>
 </header>
+
 <main>
-  <div class="flow">
-    <div class="step"><div class="n">STEP 1</div><h3>Identify</h3><p>The caller is resolved from their user and tenant headers.</p></div>
-    <div class="step"><div class="n">STEP 2</div><h3>Filter</h3><p>Only chunks the caller may read enter the candidate set.</p></div>
-    <div class="step"><div class="n">STEP 3</div><h3>Retrieve</h3><p>Dense search and BM25 rank the visible chunks only.</p></div>
-    <div class="step"><div class="n">STEP 4</div><h3>Answer</h3><p>The answer cites visible chunks and nothing else.</p></div>
-    <div class="step"><div class="n">STEP 5</div><h3>Audit</h3><p>Every query and read is written to the audit log.</p></div>
+  <div class="pagehead">
+    <div class="eyebrow">Enterprise RAG Console</div>
+    <h2>Answers that respect who is asking</h2>
+    <p>Every answer is built only from chunks the caller may read. The filter runs before ranking, the audit log records every query, and no tenant ever sees another tenant&rsquo;s documents.</p>
+  </div>
+
+  <div class="pipeline">
+    <div class="pstep"><div class="k">Step 1</div><h3>Identify</h3><p>The caller is resolved from user and tenant headers.</p></div>
+    <div class="psep" aria-hidden="true">&rsaquo;</div>
+    <div class="pstep"><div class="k">Step 2</div><h3>Filter</h3><p>Only chunks the caller may read enter the candidate set.</p></div>
+    <div class="psep" aria-hidden="true">&rsaquo;</div>
+    <div class="pstep"><div class="k">Step 3</div><h3>Retrieve</h3><p>Dense search and BM25 rank the visible chunks only.</p></div>
+    <div class="psep" aria-hidden="true">&rsaquo;</div>
+    <div class="pstep"><div class="k">Step 4</div><h3>Answer</h3><p>The answer cites visible chunks and nothing else.</p></div>
+    <div class="psep" aria-hidden="true">&rsaquo;</div>
+    <div class="pstep"><div class="k">Step 5</div><h3>Audit</h3><p>Every query and read is written to the audit log.</p></div>
   </div>
 
   <div class="card">
-    <h2><span class="num">1</span>Act as a user</h2>
+    <div class="eyebrow">Persona</div>
+    <h2>Acting as</h2>
     <p class="hint">Pick a seeded user to see the service through their eyes. The same question returns different answers for different tenants and roles. <span id="whoLine"></span></p>
-    <label for="userSelect">Current user</label>
-    <select id="userSelect" onchange="switchUser()"></select>
+    <div class="persona">
+      <div class="avatar" id="personaInitials">–</div>
+      <div class="persona-id">
+        <div class="name"><span id="personaName">No user loaded</span><span class="roleBadge viewer" id="personaRole">viewer</span></div>
+        <div class="sub" id="personaTenant">Load the sample corpus to choose a user.</div>
+      </div>
+      <select id="userSelect" onchange="switchUser()" aria-label="Current user"></select>
+    </div>
     <div class="row">
       <button class="ghost" id="seedBtn" onclick="seed()">Load sample tenants and documents</button>
       <span id="seedStatus"></span>
@@ -116,8 +206,9 @@
   </div>
 
   <div class="card">
-    <h2><span class="num">2</span>Ingest a document</h2>
-    <p class="hint">The document lands in the current user's tenant. Leave the role boxes empty to make it public inside the tenant, tick roles to restrict it, or name specific users to restrict it further.</p>
+    <div class="eyebrow">Ingest</div>
+    <h2>Ingest a document</h2>
+    <p class="hint">The document lands in the current user&rsquo;s tenant. Leave the role boxes empty to make it public inside the tenant, tick roles to restrict it, or name specific users to restrict it further.</p>
     <label for="title">Document title</label>
     <input id="title" value="Team note">
     <label for="content">Document text</label>
@@ -137,7 +228,8 @@
   </div>
 
   <div class="card">
-    <h2><span class="num">3</span>Ask a question</h2>
+    <div class="eyebrow">Ask</div>
+    <h2>Ask a question</h2>
     <p class="hint">The answer is built only from chunks the current user may read. The panel below it shows how many chunks the filter removed and why.</p>
     <label for="question">Your question</label>
     <input id="question" value="What are the salary bands?">
@@ -154,7 +246,8 @@
   </div>
 
   <div class="card">
-    <h2><span class="num">4</span>Documents this user may see</h2>
+    <div class="eyebrow">Documents</div>
+    <h2>Documents this user may see</h2>
     <p class="hint">The list below is already filtered: restricted documents simply do not appear for users who may not read them.</p>
     <div class="row" style="margin-top:0;">
       <button class="ghost" onclick="refreshDocs()">Refresh list</button>
@@ -164,10 +257,19 @@
   </div>
 
   <div class="card">
-    <h2><span class="num">5</span>Audit log</h2>
-    <p class="hint">Recent audit entries for the current user's tenant. The log is append only: there is no endpoint that deletes or edits it.</p>
+    <div class="eyebrow">Audit</div>
+    <h2>Audit log</h2>
+    <p class="hint">Recent audit entries for the current user&rsquo;s tenant. The log is append only: there is no endpoint that deletes or edits it.</p>
     <div class="row" style="margin-top:0;">
       <button class="ghost" onclick="refreshAudit()">Refresh log</button>
+    </div>
+    <div class="audit-wrap">
+      <table class="audit">
+        <thead>
+          <tr><th>Action</th><th>User</th><th>Role</th><th>Returned</th><th>Filtered out</th><th>Decision</th><th>Time</th></tr>
+        </thead>
+        <tbody id="auditBody"></tbody>
+      </table>
     </div>
     <div id="audit"></div>
   </div>
@@ -191,7 +293,7 @@ async function loadUsers() {
   users.forEach(function (u) {
     var opt = document.createElement('option');
     opt.value = u.id;
-    opt.textContent = u.name + ' — ' + u.tenant_id + ' · ' + u.role;
+    opt.textContent = u.name + ' \u00b7 ' + u.tenant_id + ' \u00b7 ' + u.role;
     opt.dataset.user = JSON.stringify(u);
     sel.appendChild(opt);
   });
@@ -201,6 +303,13 @@ async function loadUsers() {
 
 function updateWho() {
   document.getElementById('whoLine').textContent = 'Acting as ' + currentUser.name + ' (' + currentUser.tenant_id + ', ' + currentUser.role + ').';
+  var initials = currentUser.name.split(' ').map(function (w) { return w.charAt(0); }).join('').slice(0, 2).toUpperCase();
+  document.getElementById('personaInitials').textContent = initials;
+  document.getElementById('personaName').textContent = currentUser.name;
+  document.getElementById('personaTenant').textContent = currentUser.tenant_id + ' \u00b7 ' + currentUser.role + ' \u00b7 ' + currentUser.id;
+  var badge = document.getElementById('personaRole');
+  badge.textContent = currentUser.role;
+  badge.className = 'roleBadge ' + currentUser.role;
 }
 
 function switchUser() {
@@ -213,17 +322,23 @@ function switchUser() {
 }
 
 async function refreshHealth() {
+  var dot = document.getElementById('statusDot');
+  var txt = document.getElementById('statusText');
   try {
     var res = await fetch('/health');
     var h = await res.json();
-    document.getElementById('healthLine').innerHTML = 'Service status: <b>' + esc(h.status) + '</b> &nbsp;·&nbsp; embeddings ' + esc(h.embedding_provider) + ' &nbsp;·&nbsp; vectors ' + esc(h.vector_backend) + ' &nbsp;·&nbsp; model ' + esc(h.llm_provider) + ' &nbsp;·&nbsp; auth ' + esc(h.auth_mode) + ' &nbsp;·&nbsp; tenants ' + esc(h.tenant_count);
+    dot.className = 'dot';
+    txt.textContent = 'Operational';
+    document.getElementById('healthLine').textContent = 'Embeddings ' + h.embedding_provider + ' \u00b7 vectors ' + h.vector_backend + ' \u00b7 model ' + h.llm_provider + ' \u00b7 auth ' + h.auth_mode + ' \u00b7 tenants ' + h.tenant_count;
   } catch (e) {
+    dot.className = 'dot down';
+    txt.textContent = 'Unreachable';
     document.getElementById('healthLine').textContent = 'Service status: unreachable. It may be waking up, try again in a few seconds.';
   }
 }
 
 async function seed() {
-  var btn = document.getElementById('seedBtn'); btn.disabled = true; setMsg('seedStatus', 'Loading…', true);
+  var btn = document.getElementById('seedBtn'); btn.disabled = true; setMsg('seedStatus', 'Loading\u2026', true);
   try {
     var res = await fetch('/seed', {method: 'POST'});
     var data = await res.json();
@@ -237,7 +352,7 @@ async function seed() {
 
 async function ingest() {
   if (!currentUser) { setMsg('ingestStatus', 'Load the sample corpus first so a user exists.', false); return; }
-  var btn = document.getElementById('ingestBtn'); btn.disabled = true; setMsg('ingestStatus', 'Ingesting…', true);
+  var btn = document.getElementById('ingestBtn'); btn.disabled = true; setMsg('ingestStatus', 'Ingesting\u2026', true);
   var roles = Array.prototype.slice.call(document.querySelectorAll('.roleBox:checked')).map(function (c) { return c.value; });
   var usersRaw = document.getElementById('allowedUsers').value.trim();
   var users = usersRaw ? usersRaw.split(',').map(function (s) { return s.trim(); }).filter(function (s) { return s; }) : [];
@@ -252,7 +367,7 @@ async function ingest() {
 
 async function ask() {
   if (!currentUser) { setMsg('askStatus', 'Load the sample corpus first so a user exists.', false); return; }
-  var btn = document.getElementById('askBtn'); btn.disabled = true; setMsg('askStatus', 'Searching…', true);
+  var btn = document.getElementById('askBtn'); btn.disabled = true; setMsg('askStatus', 'Searching\u2026', true);
   try {
     const res = await fetch('/query', { method: 'POST', headers: headers(), body: JSON.stringify({question: document.getElementById('question').value, top_k: 5}) });
     const data = await res.json();
@@ -278,7 +393,7 @@ async function ask() {
       ? 'The filter removed ' + data.chunks_filtered_out + ' chunk(s) from this tenant that this role may not read. Chunks from other tenants never enter the corpus at all.'
       : 'No chunks were filtered out for this caller.';
     panel.appendChild(note);
-    document.getElementById('answerMeta').textContent = 'Retrieval latency: ' + (data.latency_ms != null ? data.latency_ms.toFixed(1) + ' ms' : 'n/a') + ' · ' + (data.chunks || []).length + ' chunk(s) retrieved';
+    document.getElementById('answerMeta').textContent = 'Retrieval latency: ' + (data.latency_ms != null ? data.latency_ms.toFixed(1) + ' ms' : 'n/a') + ' \u00b7 ' + (data.chunks || []).length + ' chunk(s) retrieved';
     document.getElementById('answerCard').classList.add('show');
     var box = document.getElementById('chunks'); box.innerHTML = '';
     var chunks = data.chunks || [];
@@ -333,7 +448,7 @@ async function refreshDocs() {
       var lab = accessLabel(d);
       var pill = document.createElement('span'); pill.className = 'pill ' + lab[1]; pill.textContent = lab[0]; t.appendChild(pill);
       div.appendChild(t);
-      var dd = document.createElement('div'); dd.className = 'd'; dd.textContent = (d.content || '').slice(0, 220) + (d.content && d.content.length > 220 ? '…' : ''); div.appendChild(dd);
+      var dd = document.createElement('div'); dd.className = 'd'; dd.textContent = (d.content || '').slice(0, 220) + (d.content && d.content.length > 220 ? '\u2026' : ''); div.appendChild(dd);
       box.appendChild(div);
     });
   } catch (e) { box.innerHTML = '<p class="meta">Could not load documents.</p>'; }
@@ -341,24 +456,40 @@ async function refreshDocs() {
 
 async function refreshAudit() {
   if (!currentUser) return;
-  var box = document.getElementById('audit');
+  var body = document.getElementById('auditBody');
+  var note = document.getElementById('audit');
   try {
     var res = await fetch('/audit?limit=10', { headers: authHeaders() });
     var entries = await res.json();
-    box.innerHTML = '';
-    if (!entries.length) { box.innerHTML = '<p class="meta">No audit entries yet. Ask a question or list documents to create some.</p>'; return; }
+    body.innerHTML = '';
+    note.innerHTML = '';
+    if (!entries.length) {
+      var row = document.createElement('tr');
+      var cell = document.createElement('td');
+      cell.colSpan = 7;
+      cell.className = 'meta';
+      cell.textContent = 'No audit entries yet. Ask a question or list documents to create some.';
+      row.appendChild(cell);
+      body.appendChild(row);
+      return;
+    }
     entries.forEach(function (e) {
-      var div = document.createElement('div'); div.className = 'audit';
-      var a = document.createElement('div'); a.className = 'a'; a.textContent = e.action + ' · ' + e.user_id + ' (' + e.role + ')'; div.appendChild(a);
-      var m = document.createElement('div'); m.className = 'm';
-      m.textContent = e.target + ' · returned ' + e.chunks_returned + ' · filtered out ' + e.chunks_filtered_out + ' · ' + (e.created_at || '');
-      div.appendChild(m);
-      var dec = document.createElement('div');
-      dec.innerHTML = 'Decision: <span class="' + (e.decision === 'denied' ? 'denied' : 'allowed') + '">' + esc(e.decision) + '</span>' + (e.detail ? ' · ' + esc(e.detail) : '');
-      div.appendChild(dec);
-      box.appendChild(div);
+      var row = document.createElement('tr');
+      var action = document.createElement('td');
+      var a = document.createElement('div'); a.textContent = e.action; action.appendChild(a);
+      var tgt = document.createElement('div'); tgt.className = 'sub'; tgt.textContent = e.target || ''; action.appendChild(tgt);
+      row.appendChild(action);
+      var user = document.createElement('td'); user.textContent = e.user_id; row.appendChild(user);
+      var role = document.createElement('td'); role.textContent = e.role; row.appendChild(role);
+      var ret = document.createElement('td'); ret.className = 'num'; ret.textContent = e.chunks_returned; row.appendChild(ret);
+      var fil = document.createElement('td'); fil.className = 'num'; fil.textContent = e.chunks_filtered_out; row.appendChild(fil);
+      var dec = document.createElement('td');
+      var pill = document.createElement('span'); pill.className = 'decision ' + (e.decision === 'denied' ? 'denied' : 'allowed'); pill.textContent = e.decision; dec.appendChild(pill);
+      row.appendChild(dec);
+      var time = document.createElement('td'); time.className = 'num'; time.textContent = e.created_at || ''; row.appendChild(time);
+      body.appendChild(row);
     });
-  } catch (e) { box.innerHTML = '<p class="meta">Could not load the audit log.</p>'; }
+  } catch (e) { body.innerHTML = ''; note.innerHTML = '<p class="meta">Could not load the audit log.</p>'; }
 }
 
 loadUsers().then(function () { refreshHealth(); refreshDocs(); refreshAudit(); });
